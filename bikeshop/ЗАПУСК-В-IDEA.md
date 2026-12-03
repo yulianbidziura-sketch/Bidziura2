@@ -44,7 +44,10 @@ docker compose up -d
 
 - **VeloUA — запуск** — піднімає Spring Boot (клас `BikeshopApplication`) з PostgreSQL;
 - **VeloUA — у пам'яті (без БД)** — той самий застосунок під профілем `inmemory`;
-- **VeloUA — усі тести** — проганяє всі 106 тестів (для них теж потрібен Docker:
+- **VeloUA — тести шару даних (ПЗ 2/5)** — лише пакет `repository`: зрізові
+  тести `@DataJpaTest` (сторінки, сортування, повнотекстовий пошук, ранжування,
+  фільтр) і дослід з N+1. Швидко й саме те, що питають на ПЗ 2/5;
+- **VeloUA — усі тести** — проганяє всі 120 тестів (для них теж потрібен Docker:
   інтеграційні піднімають PostgreSQL і MongoDB через Testcontainers).
 
 Вибрати **VeloUA — запуск** і натиснути ▶ (або `Ctrl+R`).
@@ -82,7 +85,7 @@ Started BikeshopApplication in ... seconds
 8. `DELETE /api/bikes/2` — **204**;
 9. `DELETE /api/bikes/2` ще раз — **404**;
 10. `GET /api/bikes/page?page=0&size=5` і `?page=1&size=5` — дві різні сторінки
-    з однаковими `totalElements: 26` і `totalPages: 6` (ПЗ 2/3);
+    з однаковими `totalElements` і `totalPages` (ПЗ 2/3);
 11. `GET /api/bikes/page?size=3&sort=price,desc` — сортування;
 12. `GET /api/bikes/page?type=Гірський&size=2` — фільтр разом зі сторінкою
     (`totalElements: 6` — рахується по фільтру);
@@ -95,8 +98,15 @@ Started BikeshopApplication in ... seconds
     з MongoDB, найновіші спершу; `POST /api/bikes/999/reviews` → **404**
     (зовнішнього ключа між базами немає, існування велосипеда перевіряє застосунок);
     оцінка `9` → **400**.
+17. `GET /api/bikes/search?q=гравійний`, далі `?q=гравійний карбоновий` — кілька слів
+    звужують результат з 5 до 1; `?q=карбоновий гравійний` дає те саме (порядок слів
+    не важить) (ПЗ 2/5);
+18. `GET /api/bikes/export` — вивантаження каталогу повними записами з галереями.
+    Запустивши застосунок із `-Dspring.jpa.show-sql=true`, показати в консолі, що на
+    всі записи пішов **один** `select` із `left join bike_images` — це й є прибраний
+    N+1 (ПЗ 2/5).
 
-Ті самі запити у вигляді `curl` — у `requests.md`.
+Ті самі запити у вигляді `curl` — у `requests.md` (розділи 21–25 — саме ПЗ 2/5).
 
 Показати, що схему створив Liquibase (вкладка **Services → Docker** або термінал):
 
@@ -113,7 +123,7 @@ docker exec -it veloua-postgres psql -U veloua -d veloua \
 ## 5. Показати тести
 
 Запустити конфігурацію **VeloUA — усі тести** (або правою кнопкою на теці
-`src/test/java` → `Run 'All Tests'`). Очікувано: **106 passed**.
+`src/test/java` → `Run 'All Tests'`). Очікувано: **120 passed**.
 
 Перший прогін довший: Testcontainers піднімає PostgreSQL і MongoDB у контейнерах
 (потрібен запущений Docker; образ `mongo:7` завантажується один раз). Тести
@@ -129,4 +139,4 @@ git checkout main                # повернутись до повного CR
 ```
 
 У IDEA те саме — вкладка `Git` унизу: гілка `main`, теги `gz-1.1`, `gz-1.2`,
-`pz-1.3`, `gz-1.4`, `pz-1.5`, `pz-2.3`, `gz-2.4`.
+`pz-1.3`, `gz-1.4`, `pz-1.5`, `pz-2.3`, `gz-2.4`, `pz-2.5`.

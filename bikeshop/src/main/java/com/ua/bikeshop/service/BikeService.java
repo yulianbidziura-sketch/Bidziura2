@@ -47,6 +47,16 @@ public interface BikeService {
      */
     List<BikeCardDto> search(String query);
 
+    /**
+     * ПЗ 2/5: увесь каталог повними записами (з галереями фото) — вивантаження.
+     *
+     * Саме тут проблема N+1 була б найпомітнішою: кожна картка переліку несе
+     * галерею, тобто окрему таблицю. Сховище віддає перелік із уже
+     * завантаженими галереями ({@code findAllWithGallery}), тому на весь
+     * каталог іде один запит до бази.
+     */
+    List<BikeDetailDto> exportCatalog();
+
     /** Один велосипед з повними деталями; кидає BikeNotFoundException, якщо немає. */
     BikeDetailDto findById(Long id);
 

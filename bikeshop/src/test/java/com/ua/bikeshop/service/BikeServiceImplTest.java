@@ -142,6 +142,21 @@ class BikeServiceImplTest {
     }
 
     @Test
+    void exportCatalog_takesListingWithGalleryLoaded() {
+        when(repository.findAllWithGallery())
+                .thenReturn(List.of(bike(1L, "Trail 29 Pro"), bike(2L, "Road Carbon 2")));
+
+        List<BikeDetailDto> catalog = service.exportCatalog();
+
+        assertThat(catalog).hasSize(2);
+        assertThat(catalog.get(0).images()).containsExactly("/images/bike-trail.svg");
+        // ПЗ 2/5: саме findAllWithGallery, а не findAll — інакше кожна галерея
+        // означала б окремий запит до бази (N+1)
+        verify(repository).findAllWithGallery();
+        verify(repository, never()).findAll();
+    }
+
+    @Test
     void delete_removesExistingBike() {
         when(repository.deleteById(1L)).thenReturn(true);
 

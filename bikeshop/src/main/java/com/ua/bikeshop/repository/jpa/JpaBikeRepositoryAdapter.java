@@ -41,6 +41,12 @@ public class JpaBikeRepositoryAdapter implements BikeRepository {
     }
 
     @Override
+    public List<Bike> findAllWithGallery() {
+        // той самий перелік, але галереї приходять ОДНИМ запитом (@EntityGraph)
+        return jpa.findAllWithImages();
+    }
+
+    @Override
     public List<Bike> search(String type, String color) {
         return jpa.search(type, color);
     }

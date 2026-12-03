@@ -290,6 +290,32 @@ class BikeControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void export_returnsFullRecordsWithGallery() throws Exception {
+        when(bikeService.exportCatalog())
+                .thenReturn(List.of(detail(1L, "Trail 29 Pro"), detail(2L, "Road Carbon 2")));
+
+        mockMvc.perform(get("/api/bikes/export"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].model").value("Trail 29 Pro"))
+                // у вивантаженні — повні записи, тобто й галерея фото
+                .andExpect(jsonPath("$[0].images.length()").value(2))
+                .andExpect(jsonPath("$[1].description").value("Гірський велосипед"));
+    }
+
+    @Test
+    void export_pathIsNotTakenForBikeId() throws Exception {
+        // перевірка порядку маршрутів: /export не має потрапити в /{id}
+        when(bikeService.exportCatalog()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/bikes/export"))
+                .andExpect(status().isOk());
+
+        verify(bikeService).exportCatalog();
+        verify(bikeService, never()).findById(any());
+    }
+
     private BikeCardDto card() {
         return new BikeCardDto(1L, "Trail 29 Pro", "Ridex", "Гірський",
                 new BigDecimal("41900.00"), "/images/bike-trail.svg");

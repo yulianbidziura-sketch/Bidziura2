@@ -422,6 +422,22 @@ class BikeApiIntegrationTest extends AbstractIntegrationTest {
         return objectMapper.readTree(body).get("id").asLong();
     }
 
+    @Test
+    void export_returnsFullRecordsWithGalleryForWholeCatalog() throws Exception {
+        givenBike("Trail 29 Pro", "Гірський", "Чорний");
+        givenBike("Road Carbon 2", "Шосейний", "Червоний");
+
+        // ПЗ 2/5: вивантаження каталогу — повні записи разом із галереєю.
+        // Галереї приходять тим самим запитом (@EntityGraph), тому жодного
+        // LazyInitializationException тут бути не може навіть із вимкненим OSIV.
+        mockMvc.perform(get("/api/bikes/export"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].model").value("Trail 29 Pro"))
+                .andExpect(jsonPath("$[0].images[0]").value("/images/bike-trail.svg"))
+                .andExpect(jsonPath("$[1].model").value("Road Carbon 2"));
+    }
+
     /**
      * Створює велосипед ЧЕРЕЗ API і повертає його справжній id.
      * Саме так тест готує собі дані, не покладаючись ні на сидер, ні на «id = 1».

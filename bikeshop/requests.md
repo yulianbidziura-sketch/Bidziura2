@@ -1,4 +1,4 @@
-# Приклади запитів — VeloUA (CRUD, пагінація, пошук, відгуки; заняття 1/2 … ГЗ 2/4)
+# Приклади запитів — VeloUA (CRUD, пагінація, пошук, відгуки, вивантаження; заняття 1/2 … ПЗ 2/5)
 
 Підняти бази й застосунок:
 
@@ -605,3 +605,167 @@ docker exec -it veloua-mongo mongosh veloua --quiet \
   { _id: ObjectId('6b0b26f44f43087273da73ca'), bikeId: Long('1'), author: 'Ірина', rating: 4 }
 ]
 ```
+
+---
+
+# ПЗ 2/5 — складні запити, пагінація і пошук власної моделі
+
+Усі виводи нижче зняті з робочого застосунку (`docker compose up -d` → `./mvnw spring-boot:run`)
+на базі з 27 велосипедами: 26 стартових із міграцій плюс один, створений у розділі 18.
+
+## 21. Дві різні сторінки переліку і сортування
+
+```bash
+curl "http://localhost:8080/api/bikes/page?page=0&size=5&sort=price,desc"
+```
+
+```
+page 0, size 5, totalElements 27, totalPages 6
+  9  Aero Pro Team    94900.00
+  7  Road Carbon 2    86500.00
+  19 Gravel Carbon X  78600.00
+  4  Summit XC 29     64800.00
+  17 Gravel One       54300.00
+```
+
+```bash
+curl "http://localhost:8080/api/bikes/page?page=1&size=5&sort=price,desc"
+```
+
+```
+page 1, totalElements 27
+  10 Endurance 105    52300.00
+  27 Trail 29 Elite   47500.00
+  18 Gravel Adventure 47200.00
+  20 Backroad 650     43100.00
+  1  Trail 29 Pro     41900.00
+```
+
+Друга сторінка продовжує першу — жоден велосипед не повторюється, бо порядок заданий
+(`sort=price,desc`), а не випадковий. `totalElements`/`totalPages` рахує окремий count-запит
+`Page<T>` — тому клієнт знає, скільки сторінок гортати.
+
+## 22. Пагінація разом із фільтром за полем
+
+```bash
+curl -G --data-urlencode "type=Гірський" \
+  "http://localhost:8080/api/bikes/page?page=0&size=3&sort=price,asc"
+```
+
+```
+totalElements 7, totalPages 3
+  6 Hardrock 26     Гірський 18900.00
+  5 Trail Lady 27   Гірський 26400.00
+  2 Trail 27 Sport  Гірський 28700.00
+```
+
+Фільтр звузив каталог із 27 до 7 записів, і метадані показують кількість **уже
+відфільтрованих** записів — `countQuery` повторює ті самі умови `WHERE`.
+
+> Кирилицю в рядку запиту кодує `--data-urlencode`: Tomcat відхиляє сирі українські літери
+> в URL (RFC 7230/3986) ще до контролера.
+
+## 23. Повнотекстовий пошук: слово, кілька слів, релевантність
+
+**Кілька слів звужують результат** (між ними логічне «І»):
+
+```bash
+curl -G --data-urlencode "q=гравійний"            .../api/bikes/search   # → 5
+curl -G --data-urlencode "q=гравійний велосипед"  .../api/bikes/search   # → 4
+curl -G --data-urlencode "q=гравійний карбоновий" .../api/bikes/search   # → 1 (Gravel Carbon X)
+curl -G --data-urlencode "q=карбоновий гравійний" .../api/bikes/search   # → 1 (той самий)
+```
+
+Останні два запити відрізняються лише порядком слів — результат однаковий: `plainto_tsquery`
+будує з тексту кон'юнкцію лексем, а не шукає фразу.
+
+**Ранжування за `ts_rank`** — видно прямо в базі:
+
+```bash
+docker exec veloua-postgres psql -U veloua -d veloua -c \
+  "select id, model, round(ts_rank(search_vector, plainto_tsquery('simple','гравійний'))::numeric,4) as rank
+     from bikes
+    where search_vector @@ plainto_tsquery('simple','гравійний')
+    order by rank desc, id"
+```
+
+```
+ id |      model       |  rank
+----+------------------+--------
+ 17 | Gravel One       | 0.0760
+ 19 | Gravel Carbon X  | 0.0760
+ 20 | Backroad 650     | 0.0760
+ 25 | Teen Gravel 26   | 0.0760
+ 18 | Gravel Adventure | 0.0608
+```
+
+`Gravel Adventure` стоїть останнім саме за релевантністю: у чотирьох перших слово «гравійний»
+зустрічається двічі (у типі й в описі), а в нього в описі стоїть інше слово — «Гравійник», тому
+збіг лише один. Це і є різниця між «знайшло» і «знайшло та впорядкувало за вагою».
+
+**Пошук за підрядком не працює — і це правильно:**
+
+```bash
+curl -G --data-urlencode "q=равійн" .../api/bikes/search   # → []
+```
+
+## 24. Проблема N+1 на галереї фото і як її прибрано
+
+Галерея фото лежить в окремій таблиці `bike_images` і завантажується **ліниво**. Тому перелік,
+який читає галерею кожного рядка, робить 1 запит на велосипеди + по одному на галерею кожного з
+них. Дослід на 5 велосипедах (тест `GalleryNPlusOneTest`, лог Hibernate):
+
+**Без `@EntityGraph` — 1 + 5 = 6 запитів:**
+
+```
+Hibernate:  select b1_0.id, b1_0.brand, ... from bikes b1_0
+Hibernate:  select i1_0.bike_id, i1_0.position, i1_0.image_url from bike_images i1_0 where i1_0.bike_id=?
+Hibernate:  select i1_0.bike_id, i1_0.position, i1_0.image_url from bike_images i1_0 where i1_0.bike_id=?
+Hibernate:  select i1_0.bike_id, i1_0.position, i1_0.image_url from bike_images i1_0 where i1_0.bike_id=?
+Hibernate:  select i1_0.bike_id, i1_0.position, i1_0.image_url from bike_images i1_0 where i1_0.bike_id=?
+Hibernate:  select i1_0.bike_id, i1_0.position, i1_0.image_url from bike_images i1_0 where i1_0.bike_id=?
+```
+
+**З `@EntityGraph(attributePaths = {"images"})` — один запит:**
+
+```
+Hibernate:
+    select b1_0.id, b1_0.brand, b1_0.color, ..., i1_0.bike_id, i1_0.position, i1_0.image_url, ...
+    from bikes b1_0
+    left join bike_images i1_0 on b1_0.id=i1_0.bike_id
+    order by b1_0.id
+```
+
+Той самий дослід на робочому застосунку — ендпоінт вивантаження каталогу, який віддає **повні**
+записи (отже читає галерею кожного велосипеда):
+
+```bash
+curl http://localhost:8080/api/bikes/export | python3 -c "import json,sys; d=json.load(sys.stdin); print(len(d),'записів, із галереєю:',sum(1 for b in d if b['images']))"
+# → 27 записів, із галереєю: 27
+```
+
+У логах застосунку (`-Dspring.jpa.show-sql=true`) на цей запит — **один** `select` із
+`left join bike_images`; жодного окремого запиту по `bike_images` немає:
+
+```bash
+grep -c "bike_images i1_0" app.log   # → 1 (і той — усередині запиту з JOIN)
+grep -c "left join"        app.log   # → 1
+```
+
+Якби галереї вантажились ліниво, на ці 27 записів пішло б 28 звернень до бази замість одного.
+
+## 25. Тести шару репозиторію (`@DataJpaTest` + Testcontainers)
+
+```bash
+JAVA_HOME=$(/usr/libexec/java_home -v 21) ./mvnw test \
+  -Dtest='BikeJpaRepositoryDataJpaTest,GalleryNPlusOneTest'
+```
+
+```
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0 -- BikeJpaRepositoryDataJpaTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- GalleryNPlusOneTest
+BUILD SUCCESS
+```
+
+Тести йдуть проти справжнього PostgreSQL із контейнера (`postgres:16-alpine`), а не проти
+вбудованої БД у пам'яті — інакше нативний запит із `tsvector`/`ts_rank` просто не виконався б.

@@ -64,6 +64,20 @@ class InMemoryBikeRepositoryTest {
     }
 
     @Test
+    void findAllWithGallery_matchesPlainListing() {
+        repository.save(bike(null, "Trail 29 Pro", "Гірський", "Чорний"));
+        repository.save(bike(null, "Road Carbon 2", "Шосейний", "Червоний"));
+
+        // ПЗ 2/5: у пам'яті галерея вже лежить в об'єкті, тому «разом із
+        // галереєю» тут те саме, що звичайний перелік — лінивого завантаження,
+        // а отже й N+1, без бази не існує
+        assertThat(repository.findAllWithGallery())
+                .isEqualTo(repository.findAll());
+        assertThat(repository.findAllWithGallery())
+                .allSatisfy(bike -> assertThat(bike.getImages()).isNotEmpty());
+    }
+
+    @Test
     void search_appliesOnlyGivenCriteriaAndIgnoresCase() {
         repository.save(bike(null, "Trail 29 Pro", "Гірський", "Чорний"));
         repository.save(bike(null, "Road Carbon 2", "Шосейний", "Червоний"));

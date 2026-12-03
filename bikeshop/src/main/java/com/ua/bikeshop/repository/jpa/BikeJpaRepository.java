@@ -3,6 +3,7 @@ package com.ua.bikeshop.repository.jpa;
 import com.ua.bikeshop.domain.Bike;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -99,6 +100,25 @@ public interface BikeJpaRepository extends JpaRepository<Bike, Long> {
             ORDER BY ts_rank(search_vector, plainto_tsquery('simple', :q)) DESC, id
             """, nativeQuery = true)
     List<Bike> searchFullText(@Param("q") String q);
+
+    /**
+     * ПЗ 2/5: перелік РАЗОМ із галереями — один запит замість 1 + N.
+     *
+     * {@code @EntityGraph(attributePaths = {"images"})} називає ПОЛЕ сутності
+     * ({@code Bike.images}), яке треба завантажити одразу разом із самим
+     * велосипедом, а не ліниво потім. Hibernate додає до запиту відповідний
+     * {@code LEFT JOIN} на таблицю {@code bike_images}, і галерея кожного
+     * велосипеда приходить уже заповненою.
+     *
+     * Без цієї анотації те саме читання дає 1 запит на перелік + по одному
+     * запиту на галерею кожного рядка (класична проблема N+1) — див. тест
+     * {@code GalleryNPlusOneTest}, який показує обидва випадки числом запитів.
+     *
+     * Порядок задано явно: колекційний JOIN не гарантує порядку рядків сам.
+     */
+    @EntityGraph(attributePaths = {"images"})
+    @Query("SELECT b FROM Bike b ORDER BY b.id")
+    List<Bike> findAllWithImages();
 
     /**
      * Виклик збереженої функції {@code count_bikes_by_type(text)}, створеної

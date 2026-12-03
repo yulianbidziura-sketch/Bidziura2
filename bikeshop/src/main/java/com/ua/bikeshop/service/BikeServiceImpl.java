@@ -123,6 +123,17 @@ public class BikeServiceImpl implements BikeService {
     }
 
     @Override
+    public List<BikeDetailDto> exportCatalog() {
+        // toDetail читає галерею кожного велосипеда — і саме тому перелік беремо
+        // методом із завантаженою галереєю: інакше кожне таке читання означало б
+        // ще один запит до бази (1 + N). Транзакція тут та сама, що й у решти
+        // методів читання (@Transactional(readOnly = true) на класі).
+        return repository.findAllWithGallery().stream()
+                .map(mapper::toDetail)
+                .toList();
+    }
+
+    @Override
     public BikeDetailDto findById(Long id) {
         Bike bike = repository.findById(id)
                 .orElseThrow(() -> new BikeNotFoundException(id));

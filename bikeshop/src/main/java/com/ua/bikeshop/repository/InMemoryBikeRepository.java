@@ -50,6 +50,14 @@ public class InMemoryBikeRepository implements BikeRepository {
     }
 
     @Override
+    public List<Bike> findAllWithGallery() {
+        // У пам'яті галерея — звичайний список у самому об'єкті: ліниво нічого не
+        // довантажується, тому «разом із галереєю» тут не відрізняється від findAll().
+        // Проблема N+1 — властивість саме доступу до БД, а не контракту сховища.
+        return findAll();
+    }
+
+    @Override
     public List<Bike> search(String type, String color) {
         return storage.values().stream()
                 .filter(bike -> type == null || type.equalsIgnoreCase(bike.getType()))

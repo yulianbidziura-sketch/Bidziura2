@@ -48,6 +48,9 @@ import java.util.List;
  *   GET /api/bikes/search?q=...    → повнотекстовий пошук за словами
  *   відгуки — в окремому {@link ReviewController} (вони живуть у MongoDB)
  *
+ * ПЗ 2/5:
+ *   GET /api/bikes/export         → увесь каталог повними записами (галереї одним запитом)
+ *
  * Старий {@code GET /api/bikes} лишено без змін — додавати новий ендпоінт
  * безпечніше, ніж ламати контракт, на який уже міг розраховувати клієнт.
  */
@@ -104,8 +107,19 @@ public class BikeController {
     }
 
     /**
+     * ПЗ 2/5: вивантаження всього каталогу повними записами — разом із галереєю
+     * фото кожного велосипеда. Один запит до бази на весь перелік: галереї
+     * підвантажуються тим самим запитом (див. {@code @EntityGraph} у
+     * {@code BikeJpaRepository}).
+     */
+    @GetMapping("/export")
+    public List<BikeDetailDto> export() {
+        return bikeService.exportCatalog();
+    }
+
+    /**
      * Оголошено ПІСЛЯ літеральних шляхів свідомо: {@code /page}, {@code /count},
-     * {@code /discounted} і {@code /search} мали б інакше шанс потрапити сюди
+     * {@code /discounted}, {@code /search} і {@code /export} мали б інакше шанс потрапити сюди
      * як {@code {id}}.
      */
     @GetMapping("/{id}")
