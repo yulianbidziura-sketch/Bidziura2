@@ -4,6 +4,8 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Відгук покупця про велосипед (ГЗ 2/4).
@@ -19,6 +21,18 @@ import java.time.Instant;
  * ключ**: бази різні й нічого одна про одну не знають. Те, що велосипед існує,
  * перевіряє сам застосунок (див. {@code ReviewServiceImpl}) — у цьому й полягає
  * ціна підходу polyglot persistence.
+ *
+ * ПЗ 2/6 додав до документа дві речі, яких у реляційній таблиці так просто не
+ * зробиш:
+ * <ul>
+ *   <li>{@code replies} — ВКЛАДЕНИЙ масив відповідей на відгук ({@link Reply}):
+ *       окремої таблиці й {@code JOIN} не треба, уся гілка читається разом із
+ *       відгуком;</li>
+ *   <li>{@code updatedAt} — заповнюється лише в редагованих відгуках. Колекція
+ *       без наперед оголошеної схеми, тому старі документи просто не мають
+ *       цього поля; у PostgreSQL довелося б робити міграцію й стовпець із
+ *       {@code NULL} в усіх рядках.</li>
+ * </ul>
  */
 @Document("reviews")
 public class Review {
@@ -36,6 +50,12 @@ public class Review {
     private String text;
 
     private Instant createdAt;
+
+    /** Час останнього редагування; у жодного разу не редагованого відгуку поля немає. */
+    private Instant updatedAt;
+
+    /** Відповіді на відгук — вкладені піддокументи, а не окрема колекція. */
+    private List<Reply> replies = new ArrayList<>();
 
     public Review() {
     }
@@ -95,5 +115,29 @@ public class Review {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
+    public List<Reply> getReplies() {
+        return replies;
+    }
+
+    public void setReplies(List<Reply> replies) {
+        this.replies = replies == null ? new ArrayList<>() : replies;
+    }
+
+    /** Додає відповідь у вкладений масив документа. */
+    public void addReply(Reply reply) {
+        if (replies == null) {
+            replies = new ArrayList<>();
+        }
+        replies.add(reply);
     }
 }

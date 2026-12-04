@@ -769,3 +769,163 @@ BUILD SUCCESS
 
 Тести йдуть проти справжнього PostgreSQL із контейнера (`postgres:16-alpine`), а не проти
 вбудованої БД у пам'яті — інакше нативний запит із `tsvector`/`ts_rank` просто не виконався б.
+
+---
+
+# ПЗ 2/6 — документна колекція: повний CRUD і вкладені документи
+
+Усі виводи нижче зняті з живого застосунку (`docker compose up -d` + `./mvnw spring-boot:run`),
+база — `mongo:7` у контейнері `veloua-mongo`.
+
+## 26. Повний CRUD одного відгуку
+
+```bash
+# створити (id призначає Mongo)
+curl -s -X POST http://localhost:8080/api/bikes/1/reviews \
+  -H 'Content-Type: application/json' \
+  -d '{"author":"Олег","rating":5,"text":"Пройшов 300 км гравієм — рама тримає ідеально."}'
+```
+```json
+{ "id": "6b12c635bd863a6db8beed20", "bikeId": 1, "author": "Олег", "rating": 5,
+  "text": "Пройшов 300 км гравієм — рама тримає ідеально.",
+  "createdAt": "2026-12-04T13:55:01.929545Z", "updatedAt": null, "replies": [] }
+```
+
+```bash
+# прочитати ОДИН документ
+curl -s http://localhost:8080/api/bikes/1/reviews/6b12c635bd863a6db8beed20
+# → той самий відгук; "updatedAt": null — його ще не редагували
+
+# змінити (PUT): save по наявному _id — це ЗАМІНА документа, а не другий запис
+curl -s -X PUT http://localhost:8080/api/bikes/1/reviews/6b12c635bd863a6db8beed20 \
+  -H 'Content-Type: application/json' \
+  -d '{"author":"Олег","rating":4,"text":"Після сезону: втулка потребує обслуговування, оцінка нижча."}'
+```
+```json
+{ "id": "6b12c635bd863a6db8beed20", "rating": 4,
+  "text": "Після сезону: втулка потребує обслуговування, оцінка нижча.",
+  "createdAt": "2026-12-04T13:55:01.929Z",
+  "updatedAt": "2026-12-04T13:55:02.129648Z", "replies": [] }
+```
+Id той самий, `createdAt` не змінився, зате з'явився `updatedAt` — поле, якого в документі
+до редагування не було взагалі.
+
+```bash
+# видалити
+curl -s -o /dev/null -w "%{http_code}\n" -X DELETE \
+  http://localhost:8080/api/bikes/1/reviews/6b12c635bd863a6db8beed20
+# → 204
+
+curl -s -o /dev/null -w "%{http_code}\n" \
+  http://localhost:8080/api/bikes/1/reviews/6b12c635bd863a6db8beed20
+# → 404 (документа більше немає)
+```
+
+## 27. Вкладений документ: відповідь на відгук
+
+```bash
+curl -s -X POST http://localhost:8080/api/bikes/1/reviews/6b12c635bd863a6db8beed20/replies \
+  -H 'Content-Type: application/json' \
+  -d '{"author":"VeloUA","text":"Дякуємо! Запрошуємо на безкоштовне ТО втулки."}'
+```
+```json
+{ "id": "6b12c635bd863a6db8beed20", "author": "Олег", "rating": 4,
+  "replies": [ { "author": "VeloUA",
+                 "text": "Дякуємо! Запрошуємо на безкоштовне ТО втулки.",
+                 "createdAt": "2026-12-04T13:55:11.622886Z" } ] }
+```
+Відповідь прийшла **разом із відгуком**, бо так і зберігається — усередині того самого
+документа. Другої колекції для відповідей не з'явилось.
+
+## 28. Як документ лежить у самій базі
+
+```bash
+docker exec veloua-mongo mongosh veloua --quiet \
+  --eval "db.reviews.findOne({_id: ObjectId('6b12c635bd863a6db8beed20')})"
+```
+```
+{
+  _id: ObjectId('6b12c635bd863a6db8beed20'),
+  bikeId: Long('1'),
+  author: 'Олег',
+  rating: 4,
+  text: 'Після сезону: втулка потребує обслуговування, оцінка нижча.',
+  createdAt: ISODate('2026-12-04T13:55:01.929Z'),
+  updatedAt: ISODate('2026-12-04T13:55:02.129Z'),
+  replies: [
+    { author: 'VeloUA', text: 'Дякуємо! Запрошуємо на безкоштовне ТО втулки.',
+      createdAt: ISODate('2026-12-04T13:55:11.622Z') }
+  ],
+  _class: 'com.ua.bikeshop.domain.Review'
+}
+```
+
+**Схеми в колекції немає** — документи різної форми лежать поряд:
+
+```bash
+docker exec veloua-mongo mongosh veloua --quiet \
+  --eval "db.reviews.find({}, {author:1, updatedAt:1, 'replies.author':1}).toArray()"
+```
+```
+[
+  { _id: ObjectId('6b0b26f44f43087273da73c9'), author: 'Олег' },
+  { _id: ObjectId('6b0b26f44f43087273da73ca'), author: 'Ірина' },
+  { _id: ObjectId('6b12c635bd863a6db8beed20'), author: 'Олег',
+    updatedAt: ISODate('2026-12-04T13:55:02.129Z'), replies: [ { author: 'VeloUA' } ] }
+]
+```
+Перші два документи створені ще на ГЗ 2/4 і полів `updatedAt`/`replies` не мають узагалі —
+міграція для цього не знадобилась.
+
+## 29. Запит за ВКЛАДЕНИМ полем
+
+```bash
+# відгуки цього велосипеда, на які відповідав VeloUA (регістр не має значення)
+curl -s "http://localhost:8080/api/bikes/1/reviews?replyAuthor=veloua"
+# → 1 відгук: «Із відповіддю магазину», replies[0].author = "VeloUA"
+
+curl -s "http://localhost:8080/api/bikes/1/reviews"
+# → усі відгуки велосипеда (у прикладі — 2)
+```
+Похідний метод `findByBikeIdAndRepliesAuthorIgnoreCaseOrderByCreatedAtDescIdDesc`:
+`RepliesAuthor` — це шлях `replies.author` усередині документа, збігу в будь-якому елементі
+масиву достатньо.
+
+## 30. Приналежність документа й помилки
+
+```bash
+# відгук належить велосипеду 1, а звертаємось через велосипед 2
+curl -s http://localhost:8080/api/bikes/2/reviews/6b12c635bd863a6db8beed20
+```
+```json
+{ "status": 404, "error": "Not Found",
+  "message": "Відгук з id=6b12c635bd863a6db8beed20 не знайдено", "details": [] }
+```
+Те саме на `DELETE` через чужий велосипед — документ лишається на місці. Без цієї перевірки
+за самим лише `_id` можна було б видалити чужий відгук: усі документи лежать в одній колекції.
+
+```bash
+# порожній текст відповіді
+curl -s -X POST http://localhost:8080/api/bikes/1/reviews/6b12c635bd863a6db8beed20/replies \
+  -H 'Content-Type: application/json' -d '{"author":"VeloUA","text":"  "}'
+```
+```json
+{ "status": 400, "error": "Bad Request", "message": "Помилка валідації вхідних даних",
+  "details": ["text: текст відповіді обов'язковий"] }
+```
+
+## 31. Тест документного шару (`@DataMongoTest` + Testcontainers)
+
+```bash
+JAVA_HOME=$(/usr/libexec/java_home -v 21) ./mvnw test -Dtest='ReviewRepositoryMongoTest'
+```
+```
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0 -- ReviewRepositoryMongoTest
+BUILD SUCCESS
+```
+
+Повний прогін після ПЗ 2/6:
+```
+Tests run: 143, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```

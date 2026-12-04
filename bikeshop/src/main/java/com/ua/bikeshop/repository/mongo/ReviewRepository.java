@@ -20,6 +20,10 @@ import java.util.List;
  * {@code findByBikeIdOrderByCreatedAtDesc} — похідний метод: запит до колекції
  * Spring Data будує з самої назви.
  *
+ * ПЗ 2/6: повний CRUD документів бере на себе сам {@link MongoRepository}
+ * ({@code save}, {@code findById}, {@code delete}, {@code existsById}), тому
+ * дописувати тут треба лише ті запити, яких у ньому немає.
+ *
  * Окремого {@code @Profile} тут не треба: під профілем {@code inmemory}
  * автоконфігурацію Mongo вимкнено повністю, тож бін репозиторію взагалі не
  * створюється.
@@ -38,4 +42,17 @@ public interface ReviewRepository extends MongoRepository<Review, String> {
 
     /** Скільки відгуків про велосипед — для середньої оцінки й лічильників. */
     long countByBikeId(Long bikeId);
+
+    /**
+     * Відгуки одного велосипеда, у яких є відповідь названого автора (ПЗ 2/6).
+     *
+     * Це похідний метод ЗА ВКЛАДЕНИМ ПОЛЕМ: частина назви {@code RepliesAuthor}
+     * означає шлях {@code replies.author} усередині документа, і Spring Data
+     * сама будує запит по масиву піддокументів — збігу в будь-якому елементі
+     * масиву достатньо. У реляційній базі те саме вимагало б окремої таблиці
+     * відповідей і {@code JOIN} з {@code DISTINCT}.
+     *
+     * {@code IgnoreCase} — щоб «магазин» і «Магазин» вважались одним автором.
+     */
+    List<Review> findByBikeIdAndRepliesAuthorIgnoreCaseOrderByCreatedAtDescIdDesc(Long bikeId, String author);
 }

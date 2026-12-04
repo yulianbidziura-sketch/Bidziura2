@@ -1,6 +1,6 @@
 package com.ua.bikeshop.web;
 
-import com.ua.bikeshop.exception.BikeNotFoundException;
+import com.ua.bikeshop.exception.NotFoundException;
 import com.ua.bikeshop.web.dto.ErrorResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -31,10 +31,10 @@ import java.util.List;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    /** Немає такого велосипеда — 404 зі структурованим тілом. */
-    @ExceptionHandler(BikeNotFoundException.class)
+    /** Немає такого велосипеда або відгуку — 404 зі структурованим тілом. */
+    @ExceptionHandler(NotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ErrorResponse handleNotFound(BikeNotFoundException ex) {
+    public ErrorResponse handleNotFound(NotFoundException ex) {
         return new ErrorResponse(
                 HttpStatus.NOT_FOUND.value(),
                 HttpStatus.NOT_FOUND.getReasonPhrase(),

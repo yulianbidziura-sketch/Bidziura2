@@ -232,3 +232,60 @@ GET http://localhost:8080/api/bikes/search?q=%D1%80%D0%B0%D0%B2%D1%96%D0%B9%D0%B
 
 ### 19. Вивантаження каталогу: повні записи з галереями — ОДИН запит до бази (@EntityGraph)
 GET http://localhost:8080/api/bikes/export
+
+###
+### ПЗ 2/6 — документна колекція: повний CRUD і вкладені документи
+###
+### Порядок показу: 20 → 21 (скопіювати id із відповіді) → 22 → 23 → 24 → 25 → 26.
+### Змінна нижче підставляється вручну: після запиту 20 вставте отриманий id.
+@reviewId = 6b12c635bd863a6db8beed20
+
+### 20. Створити відгук (id призначає Mongo; у відповіді — updatedAt: null, replies: [])
+POST http://localhost:8080/api/bikes/1/reviews
+Content-Type: application/json
+
+{
+  "author": "Олег",
+  "rating": 5,
+  "text": "Пройшов 300 км гравієм — рама тримає ідеально."
+}
+
+### 21. Прочитати ОДИН документ за його id
+GET http://localhost:8080/api/bikes/1/reviews/{{reviewId}}
+
+### 22. Змінити відгук: той самий _id, з'являється updatedAt (save = заміна документа)
+PUT http://localhost:8080/api/bikes/1/reviews/{{reviewId}}
+Content-Type: application/json
+
+{
+  "author": "Олег",
+  "rating": 4,
+  "text": "Після сезону: втулка потребує обслуговування, оцінка нижча."
+}
+
+### 23. Відповісти на відгук — ВКЛАДЕНИЙ піддокумент усередині того самого документа
+POST http://localhost:8080/api/bikes/1/reviews/{{reviewId}}/replies
+Content-Type: application/json
+
+{
+  "author": "VeloUA",
+  "text": "Дякуємо! Запрошуємо на безкоштовне ТО втулки."
+}
+
+### 24. Запит за ВКЛАДЕНИМ полем: лише відгуки, де відповідав VeloUA (регістр не важить)
+GET http://localhost:8080/api/bikes/1/reviews?replyAuthor=veloua
+
+### 25. Чужий велосипед → 404: документ належить велосипеду 1, а запит іде через 2
+GET http://localhost:8080/api/bikes/2/reviews/{{reviewId}}
+
+### 25a. Порожній текст відповіді → 400 з переліком полів
+POST http://localhost:8080/api/bikes/1/reviews/{{reviewId}}/replies
+Content-Type: application/json
+
+{
+  "author": "VeloUA",
+  "text": "  "
+}
+
+### 26. Видалити відгук → 204, повторне читання → 404
+DELETE http://localhost:8080/api/bikes/1/reviews/{{reviewId}}
