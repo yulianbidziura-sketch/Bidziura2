@@ -1,0 +1,234 @@
+### VeloUA — усі ендпоінти (HTTP Client IntelliJ IDEA)
+# Запустити застосунок (конфігурація «VeloUA — запуск»), далі тиснути ▶ біля кожного запиту.
+
+### 1. Перелік велосипедів
+GET http://localhost:8080/api/bikes
+Accept: application/json
+
+### 2. Перелік із фільтром за типом
+# HTTP-клієнт IntelliJ сам кодує кирилицю в рядку запиту.
+GET http://localhost:8080/api/bikes?type=Гірський
+Accept: application/json
+
+### 2a. Той самий фільтр, значення вже закодоване (запасний варіант)
+GET http://localhost:8080/api/bikes?type=%D0%93%D1%96%D1%80%D1%81%D1%8C%D0%BA%D0%B8%D0%B9
+Accept: application/json
+
+### 2b. Перелік із фільтром за кольором (ПЗ 1/3)
+GET http://localhost:8080/api/bikes?color=Чорний
+Accept: application/json
+
+### 2c. Обидва фільтри разом (тип + колір)
+GET http://localhost:8080/api/bikes?type=Гірський&color=Чорний
+Accept: application/json
+
+### 3. Один велосипед з деталями
+GET http://localhost:8080/api/bikes/1
+Accept: application/json
+
+### 4. Неіснуючий велосипед → 404
+GET http://localhost:8080/api/bikes/999
+Accept: application/json
+
+### 5. Створити велосипед → 201 Created
+POST http://localhost:8080/api/bikes
+Content-Type: application/json
+
+{
+  "model": "Enduro 29",
+  "brand": "Ridex",
+  "type": "Гірський",
+  "price": 52000.00,
+  "frameMaterial": "Алюміній",
+  "frameSize": "M",
+  "wheelSize": 29.0,
+  "gears": 12,
+  "weightKg": 14.10,
+  "year": 2025,
+  "imageUrl": "/images/bike-trail.svg",
+  "images": ["/images/bike-trail.svg"],
+  "description": "Ендуро-версія на довгоходій вилці 160 мм.",
+  "inStock": 2,
+  "color": "Чорний"
+}
+
+### 6. Оновити велосипед → 200 OK
+PUT http://localhost:8080/api/bikes/1
+Content-Type: application/json
+
+{
+  "model": "Trail 29 Pro 2025",
+  "brand": "Ridex",
+  "type": "Гірський",
+  "price": 44500.00,
+  "frameMaterial": "Алюміній",
+  "frameSize": "L",
+  "wheelSize": 29.0,
+  "gears": 12,
+  "weightKg": 13.20,
+  "year": 2025,
+  "imageUrl": "/images/bike-trail.svg",
+  "images": ["/images/bike-trail.svg", "/images/bike-trail-2.svg"],
+  "description": "Оновлена модель із трансмісією 1×12 і новою вилкою.",
+  "inStock": 5,
+  "color": "Чорний"
+}
+
+### 7. Оновити неіснуючий → 404
+PUT http://localhost:8080/api/bikes/999
+Content-Type: application/json
+
+{
+  "model": "Немає такого",
+  "brand": "Ridex",
+  "type": "Гірський",
+  "price": 1000.00
+}
+
+### 8. Видалити велосипед → 204 No Content
+DELETE http://localhost:8080/api/bikes/2
+
+### 9. Видалити його ж удруге → 404
+DELETE http://localhost:8080/api/bikes/2
+
+### 10а. Нечисловий id у шляху → 400 (ПЗ 1/5)
+GET http://localhost:8080/api/bikes/abc
+Accept: application/json
+
+### 10. Невалідне тіло → 400 з переліком проблем (ГЗ 1/4)
+POST http://localhost:8080/api/bikes
+Content-Type: application/json
+
+{
+  "model": "",
+  "brand": "Ridex",
+  "type": "Гірський",
+  "price": -100,
+  "inStock": -1
+}
+
+### --- ПЗ 2/3: пагінація, сортування, SQL-view і функція ---
+
+### 10. Сторінка переліку: перша, по 5
+GET http://localhost:8080/api/bikes/page?page=0&size=5
+Accept: application/json
+
+### 10a. Друга сторінка — інші велосипеди, ті самі totalElements/totalPages
+GET http://localhost:8080/api/bikes/page?page=1&size=5
+Accept: application/json
+
+### 11. Сортування сторінки за ціною спаданням
+GET http://localhost:8080/api/bikes/page?size=3&sort=price,desc
+Accept: application/json
+
+### 11a. Сортування за двома полями
+GET http://localhost:8080/api/bikes/page?size=5&sort=type,asc&sort=price,desc
+Accept: application/json
+
+### 12. Пагінація разом із фільтром (totalElements рахується по фільтру)
+GET http://localhost:8080/api/bikes/page?type=Гірський&size=2
+Accept: application/json
+
+### 12a. Обидва фільтри плюс сортування
+GET http://localhost:8080/api/bikes/page?type=Міський&color=Білий&sort=price,asc
+Accept: application/json
+
+### 13. SQL-view: велосипеди зі знижкою (дешевші за 20 000)
+GET http://localhost:8080/api/bikes/discounted
+Accept: application/json
+
+### 13a. Пагінація поверх view
+GET http://localhost:8080/api/bikes/discounted/page?page=0&size=4
+Accept: application/json
+
+### 14. Збережена функція: скільки велосипедів цього типу
+GET http://localhost:8080/api/bikes/count?type=Гірський
+Accept: application/json
+
+### 14a. Без типу — увесь каталог
+GET http://localhost:8080/api/bikes/count
+Accept: application/json
+
+### --- ГЗ 2/4: повнотекстовий пошук і відгуки в MongoDB ---
+
+### 15. Повнотекстовий пошук за словом із типу
+GET http://localhost:8080/api/bikes/search?q=Гравійний
+Accept: application/json
+
+### 15a. Пошук за брендом
+GET http://localhost:8080/api/bikes/search?q=Kidrex
+Accept: application/json
+
+### 15b. Пошук за словом з ОПИСУ (звичайний фільтр так не вміє)
+GET http://localhost:8080/api/bikes/search?q=карбоновою
+Accept: application/json
+
+### 15c. Два слова — логічне «І» (порядок не важливий)
+GET http://localhost:8080/api/bikes/search?q=велосипед складається
+Accept: application/json
+
+### 15d. Підрядок НЕ знаходиться: пошук працює зі словами
+GET http://localhost:8080/api/bikes/search?q=рам
+Accept: application/json
+
+### 16. Відгуки про велосипед (MongoDB, найновіші спершу)
+GET http://localhost:8080/api/bikes/1/reviews
+Accept: application/json
+
+### 16a. Додати відгук → 201
+POST http://localhost:8080/api/bikes/1/reviews
+Content-Type: application/json
+
+{
+  "author": "Олег",
+  "rating": 5,
+  "text": "Пройшов 400 км Карпатами — підвіска тримає відмінно."
+}
+
+### 16b. Відгук до неіснуючого велосипеда → 404 (зовнішнього ключа між базами немає)
+POST http://localhost:8080/api/bikes/999/reviews
+Content-Type: application/json
+
+{
+  "author": "Олег",
+  "rating": 5,
+  "text": "Відгук у нікуди"
+}
+
+### 16c. Оцінка поза шкалою 1..5 → 400
+POST http://localhost:8080/api/bikes/1/reviews
+Content-Type: application/json
+
+{
+  "author": "Олег",
+  "rating": 9,
+  "text": "Оцінка поза шкалою"
+}
+
+###
+### ПЗ 2/5 — пагінація, сортування, пошук, вивантаження каталогу
+###
+
+### 17. Перша сторінка переліку: найдорожчі спершу
+GET http://localhost:8080/api/bikes/page?page=0&size=5&sort=price,desc
+
+### 17a. Друга сторінка того самого переліку (продовження, без повторів)
+GET http://localhost:8080/api/bikes/page?page=1&size=5&sort=price,desc
+
+### 17b. Сторінка з фільтром за типом (кирилиця закодована — Tomcat не пускає її сирою)
+GET http://localhost:8080/api/bikes/page?type=%D0%93%D1%96%D1%80%D1%81%D1%8C%D0%BA%D0%B8%D0%B9&page=0&size=3&sort=price,asc
+
+### 18. Пошук за одним словом → 5 гравійних
+GET http://localhost:8080/api/bikes/search?q=%D0%B3%D1%80%D0%B0%D0%B2%D1%96%D0%B9%D0%BD%D0%B8%D0%B9
+
+### 18a. Два слова звужують результат до одного (гравійний + карбоновий)
+GET http://localhost:8080/api/bikes/search?q=%D0%B3%D1%80%D0%B0%D0%B2%D1%96%D0%B9%D0%BD%D0%B8%D0%B9%20%D0%BA%D0%B0%D1%80%D0%B1%D0%BE%D0%BD%D0%BE%D0%B2%D0%B8%D0%B9
+
+### 18b. Порядок слів не впливає на результат
+GET http://localhost:8080/api/bikes/search?q=%D0%BA%D0%B0%D1%80%D0%B1%D0%BE%D0%BD%D0%BE%D0%B2%D0%B8%D0%B9%20%D0%B3%D1%80%D0%B0%D0%B2%D1%96%D0%B9%D0%BD%D0%B8%D0%B9
+
+### 18c. Підрядок слова не знаходиться (FTS порівнює лексеми, а не "%...%")
+GET http://localhost:8080/api/bikes/search?q=%D1%80%D0%B0%D0%B2%D1%96%D0%B9%D0%BD
+
+### 19. Вивантаження каталогу: повні записи з галереями — ОДИН запит до бази (@EntityGraph)
+GET http://localhost:8080/api/bikes/export
